@@ -31,6 +31,7 @@ header p{margin:6px 0 16px;color:#bcd0d6}
 .conn label{display:grid;gap:4px;font-size:13px;color:#bcd0d6}
 .conn input{background:#1d3540;border-color:#3c5560;color:#fff}
 .conn button{min-height:42px}
+#demo{color:var(--ink)}
 .st{margin-top:10px;font-size:14px;color:#bcd0d6}
 @media(max-width:760px){.conn{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.conn label:first-child{grid-column:1/-1}}
 </style>
@@ -82,10 +83,28 @@ ol li{margin-bottom:6px}
 .drawer>div{background:var(--bg);width:min(760px,100%);height:100%;overflow:auto;padding:22px}
 .empty{padding:30px;text-align:center;color:var(--mut)}
 .sample{font-size:13px;color:var(--acc);font-weight:700}
+.segs{display:flex;flex-wrap:wrap;gap:10px;flex-basis:100%}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;min-height:42px;background:transparent}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:800}
+.ccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:18px}
+.ccard{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:16px;text-align:left;white-space:normal;display:grid;gap:8px;min-height:0}
+.ccard:hover{border-color:var(--acc)}
+.ccard h3{font-size:22px}.ccard .big{font-size:36px;font-weight:800;line-height:1}
+.ccard .meta{color:var(--mut);font-size:14px}
+.split{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+.slist{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;position:sticky;top:120px;max-height:calc(100vh - 140px);overflow:auto}
+.slist h4{margin:12px 8px 6px;font-size:13px;color:var(--acc)}
+.slist button{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:transparent;border-radius:10px;padding:0 10px;text-align:left;gap:8px}
+.slist button[aria-current=true]{background:var(--sea);font-weight:800}
+.slist small{color:var(--mut);font-size:12px;font-weight:400}
 </style>
 <main><div class="wrap">
  <div class="filters" id="filters" hidden>
-  <label>반<select id="fCls"></select></label>
+  <div class="segs"><div class="seg" role="group" aria-label="보기"><button data-v="class" aria-pressed="true">반별 보기</button><button data-v="student" aria-pressed="false">학생별 보기</button></div>
+  <div class="seg" role="group" aria-label="반" id="clsSeg"></div></div>
   <label>기간<select id="fRange"><option value="all">전체</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="14" selected>최근 14일</option><option value="30">최근 30일</option></select></label>
   <label>영역<select id="fSec"><option value="">전체</option><option>Grammar</option><option>Reading</option><option>Listening</option><option>Writing</option><option>Speaking</option></select></label>
   <label>학생 검색<input id="fName" placeholder="이름"></label>
@@ -265,76 +284,97 @@ function demo(){
  ALL=out;isDemo=true;$('#st').textContent='샘플 데이터(가상의 학생 9명)를 보여주고 있어요. 실제 데이터는 위에 URL과 비밀번호를 넣고 불러오기를 누르세요.';start();
 }
 
+const CLASSES=['완초 1반','완초 2반','인터반'];
+let VIEW='class',CLS='',SEL=null;
 function start(){
  $('#filters').hidden=false;$('#sampleTag').hidden=!isDemo;
- const cs=[...new Set(ALL.map(r=>r.cls||'(반 없음)'))].sort();
- const cur=$('#fCls').value;$('#fCls').innerHTML='<option value="">전체</option>'+cs.map(c=>`<option ${c===cur?'selected':''}>${esc(c)}</option>`).join('');
+ const extra=[...new Set(ALL.map(r=>r.cls||'(반 없음)'))].filter(c=>!CLASSES.includes(c)).sort();
+ const all=['',...CLASSES,...extra];
+ $('#clsSeg').innerHTML=all.map(c=>`<button data-c="${esc(c)}" aria-pressed="${c===CLS}">${c?esc(c):'전체 반'}</button>`).join('');
+ $('#clsSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{CLS=b.dataset.c;SEL=null;$('#clsSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
  render();
 }
-['fCls','fRange','fSec'].forEach(id=>$('#'+id).onchange=render);$('#fName').oninput=render;
-
-function filtered(){
- const c=$('#fCls').value,rg=$('#fRange').value,sec=$('#fSec').value,q=$('#fName').value.trim();
+document.querySelectorAll('.seg[aria-label="보기"] button').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;document.querySelectorAll('.seg[aria-label="보기"] button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
+['fRange','fSec'].forEach(id=>$('#'+id).onchange=render);$('#fName').oninput=render;
+const clsOf=r=>r.cls||'(반 없음)';
+function filtered(noCls){
+ const rg=$('#fRange').value,sec=$('#fSec').value,q=$('#fName').value.trim();
  let from=null;if(rg!=='all'){from=new Date();from.setHours(0,0,0,0);from.setDate(from.getDate()-(+rg-1))}
- return ALL.filter(r=>(!c||(r.cls||'(반 없음)')===c)&&(!from||r.ts>=from)&&(!sec||r.sec===sec)&&(!q||r.name.includes(q)));
+ return ALL.filter(r=>(noCls||!CLS||clsOf(r)===CLS)&&(!from||r.ts>=from)&&(!sec||r.sec===sec)&&(!q||r.name.includes(q)));
 }
+function students(R){const st={};R.forEach(r=>{const k=r.name+'|'+clsOf(r);(st[k]=st[k]||{key:k,name:r.name,cls:clsOf(r),rows:[]}).rows.push(r)});
+ return Object.values(st).map(s=>({...s,n:s.rows.length,avg:avg(s.rows.map(r=>r.score)),last:Math.max(...s.rows.map(r=>+r.ts)),days:new Set(s.rows.map(r=>r.day)).size,bySec:Object.fromEntries(SECS.map(x=>[x,avg(s.rows.filter(r=>r.sec===x).map(r=>r.score))]))}))}
+const mini=b=>`<div class="mini">${SECS.map(x=>`<span class="sc ${cls(b[x])}" title="${x}">${SAB[x]} ${b[x]==null?'–':Math.round(b[x])}</span>`).join('')}</div>`;
+const when=t=>new Date(t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const LEG=`<div class="legend"><span>${sc(95)} 90점 이상</span><span>${sc(75)} 70–89</span><span>${sc(55)} 50–69</span><span>${sc(30)} 50점 미만</span><span>G 문법 · R 읽기 · L 듣기 · W 쓰기 · S 말하기</span></div>`;
 function render(){
- const R=filtered(),d=$('#dash');
- if(!R.length){d.innerHTML='<div class="empty">조건에 맞는 결과가 없어요. 기간이나 반 필터를 바꿔 보세요.</div>';return}
- const studs={};R.forEach(r=>{const k=r.name+'|'+r.cls;(studs[k]=studs[k]||{name:r.name,cls:r.cls,rows:[]}).rows.push(r)});
- const S=Object.values(studs).map(s=>({...s,n:s.rows.length,avg:avg(s.rows.map(r=>r.score)),last:Math.max(...s.rows.map(r=>+r.ts)),days:new Set(s.rows.map(r=>r.day)).size,bySec:Object.fromEntries(SECS.map(x=>[x,avg(s.rows.filter(r=>r.sec===x).map(r=>r.score))]))}));
- S.sort((a,b)=>{const v=k=>k==='name'?a.name.localeCompare(b.name,'ko')*sortD:(((a[k]??-1)-(b[k]??-1))*sortD);return sortK==='name'?v('name'):-v(sortK)});
- const today=ymd(new Date());
- // 날짜 열
+ const d=$('#dash'),R=filtered();
+ if(VIEW==='student')return renderStudents(d,R);
+ const today=ymd(new Date());let top='';
+ if(!CLS){ // 반 비교 카드
+  const A=filtered(true),names=[...CLASSES,...new Set(A.map(clsOf).filter(c=>!CLASSES.includes(c)))];
+  top=`<section class="card"><h2>반별 비교</h2><p>카드를 누르면 그 반만 볼 수 있어요.</p>${LEG}<div class="ccards">${names.map(c=>{const rr=A.filter(r=>clsOf(r)===c),S=students(rr);const bs=Object.fromEntries(SECS.map(x=>[x,avg(rr.filter(r=>r.sec===x).map(r=>r.score))]));
+   return `<button class="ccard" data-c="${esc(c)}"><h3>${esc(c)}</h3><div><span class="big">${rr.length?Math.round(avg(rr.map(r=>r.score))):'–'}</span> <span class="meta">평균 점수</span></div><div class="meta">학생 ${S.length}명 · 제출 ${rr.length}세트 · 오늘 ${rr.filter(r=>r.day===today).length}세트</div>${mini(bs)}</button>`}).join('')}</div></section>`;
+ }
+ if(!R.length){d.innerHTML=top+'<div class="empty">조건에 맞는 결과가 없어요. 기간이나 반을 바꿔 보세요.</div>';bindCards(d);return}
+ const S=students(R);
+ S.sort((a,b)=>{if(!CLS&&a.cls!==b.cls)return (CLASSES.indexOf(a.cls)+99*(CLASSES.indexOf(a.cls)<0))-(CLASSES.indexOf(b.cls)+99*(CLASSES.indexOf(b.cls)<0));const v=k=>k==='name'?a.name.localeCompare(b.name,'ko')*sortD:(((a[k]??-1)-(b[k]??-1))*sortD);return sortK==='name'?v('name'):-v(sortK)});
  const days=[...new Set(R.map(r=>r.day))].sort().slice(-14);
- // 유형
  const tasks={};R.forEach(r=>{(tasks[r.task]=tasks[r.task]||{task:r.task,sec:r.sec,s:[]}).s.push(r.score)});
  const T=Object.values(tasks).map(t=>({...t,avg:avg(t.s),n:t.s.length})).sort((a,b)=>a.avg-b.avg);
  const th=(k,l)=>`<th class="s" data-k="${k}">${l}${sortK===k?(sortD>0?' ▼':' ▲'):''}</th>`;
- d.innerHTML=`
- <div class="kpis"><div class="kpi"><b>${S.length}</b><span>학생 수</span></div><div class="kpi"><b>${R.length}</b><span>제출한 세트</span></div><div class="kpi"><b>${Math.round(avg(R.map(r=>r.score)))}</b><span>평균 점수</span></div><div class="kpi"><b>${R.filter(r=>r.day===today).length}</b><span>오늘 제출</span></div></div>
- <section class="card"><h2>학생별 현황</h2><p>행을 누르면 학생별 상세 기록이 열립니다. 열 제목을 누르면 정렬됩니다.</p>
-  <div class="legend"><span>${sc(95)} 90점 이상</span><span>${sc(75)} 70–89</span><span>${sc(55)} 50–69</span><span>${sc(30)} 50점 미만</span><span>G 문법 · R 읽기 · L 듣기 · W 쓰기 · S 말하기</span></div>
-  <div class="scroll"><table><thead><tr>${th('name','학생')}<th>반</th>${th('n','제출')}${th('days','학습일')}${th('avg','평균')}<th>영역별 평균</th>${th('last','최근 활동')}</tr></thead><tbody>
-  ${S.map((s,i)=>`<tr class="click" data-i="${i}"><td><b>${esc(s.name)}</b></td><td>${esc(s.cls)}</td><td>${s.n}</td><td>${s.days}</td><td>${sc(s.avg)}</td><td><div class="mini">${SECS.map(x=>`<span class="sc ${cls(s.bySec[x])}" title="${x}">${SAB[x]} ${s.bySec[x]==null?'–':Math.round(s.bySec[x])}</span>`).join('')}</div></td><td class="muted">${new Date(s.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td></tr>`).join('')}
+ const title=CLS?esc(CLS):'전체 반';
+ d.innerHTML=top+`
+ <div class="kpis"><div class="kpi"><b>${S.length}</b><span>${title} 학생 수</span></div><div class="kpi"><b>${R.length}</b><span>제출한 세트</span></div><div class="kpi"><b>${Math.round(avg(R.map(r=>r.score)))}</b><span>평균 점수</span></div><div class="kpi"><b>${R.filter(r=>r.day===today).length}</b><span>오늘 제출</span></div></div>
+ <section class="card"><h2>${title} · 학생별 현황</h2><p>학생을 누르면 학생별 보기로 넘어가 상세 기록을 보여줍니다. 열 제목을 누르면 정렬돼요.</p>${CLS?LEG:''}
+  <div class="scroll"><table><thead><tr>${th('name','학생')}${CLS?'':'<th>반</th>'}${th('n','제출')}${th('days','학습일')}${th('avg','평균')}<th>영역별 평균</th>${th('last','최근 활동')}</tr></thead><tbody>
+  ${S.map((s,i)=>`<tr class="click" data-k="${esc(s.key)}"><td><b>${esc(s.name)}</b></td>${CLS?'':`<td>${esc(s.cls)}</td>`}<td>${s.n}</td><td>${s.days}</td><td>${sc(s.avg)}</td><td>${mini(s.bySec)}</td><td class="muted">${when(s.last)}</td></tr>`).join('')}
   </tbody></table></div></section>
- <section class="card"><h2>날짜별 학습 현황</h2><p>칸의 숫자는 그날 제출한 세트 수, 색은 그날 평균 점수입니다. 빈칸은 학습하지 않은 날이에요.</p>
+ <section class="card"><h2>${title} · 날짜별 학습 현황</h2><p>칸의 숫자는 그날 제출한 세트 수, 색은 그날 평균 점수입니다. 빈칸은 학습하지 않은 날이에요.</p>
   <div class="scroll"><table class="heat"><thead><tr><th>학생</th>${days.map(x=>`<th>${md(x)}</th>`).join('')}</tr></thead><tbody>
-  ${S.map(s=>`<tr><td>${esc(s.name)}</td>${days.map(x=>{const rr=s.rows.filter(r=>r.day===x);return `<td>${rr.length?`<span class="hc ${cls(avg(rr.map(r=>r.score)))}" title="평균 ${Math.round(avg(rr.map(r=>r.score)))}점">${rr.length}</span>`:''}</td>`}).join('')}</tr>`).join('')}
+  ${S.map(s=>`<tr><td>${esc(s.name)}${CLS?'':` <small class="muted">${esc(s.cls)}</small>`}</td>${days.map(x=>{const rr=s.rows.filter(r=>r.day===x);return `<td>${rr.length?`<span class="hc ${cls(avg(rr.map(r=>r.score)))}" title="평균 ${Math.round(avg(rr.map(r=>r.score)))}점">${rr.length}</span>`:''}</td>`}).join('')}</tr>`).join('')}
   </tbody></table></div></section>
  <div class="two">
- <section class="card"><h2>유형별 평균</h2><p>평균이 낮은 유형부터 보여줍니다.</p><div class="bars">
+ <section class="card"><h2>${title} · 유형별 평균</h2><p>평균이 낮은 유형부터 보여줍니다.</p><div class="bars">
   ${T.map(t=>`<div class="row"><span><span class="pill">${SAB[t.sec]||'?'}</span> ${esc(t.task)}</span><span class="track"><i class="${cls(t.avg)}" style="width:${t.avg}%"></i></span><span>${Math.round(t.avg)}점 · ${t.n}회</span></div>`).join('')}
  </div></section>
- <section class="card"><h2>자주 틀린 문항</h2><p>유형과 세트를 고르면 학생들이 많이 틀린 문항 번호(단어 테스트는 단어)를 보여줍니다.</p>
+ <section class="card"><h2>${title} · 자주 틀린 문항</h2><p>유형과 세트를 고르면 많이 틀린 문항 번호(단어 테스트는 단어)를 보여줍니다.</p>
   <label class="muted" style="display:grid;gap:4px;font-size:13px">유형<select id="wTask">${T.filter(t=>t.sec!=='Speaking').map(t=>`<option>${esc(t.task)}</option>`).join('')}</select></label>
   <label class="muted" style="display:grid;gap:4px;font-size:13px;margin-top:8px">세트<select id="wSet"></select></label><div id="wOut" class="bars" style="margin-top:10px"></div></section>
  </div>
- <section class="card"><h2>최근 제출</h2><div class="scroll"><table><thead><tr><th>시간</th><th>학생</th><th>영역</th><th>유형 · 세트</th><th>점수</th><th>소요</th><th>모드</th></tr></thead><tbody>
-  ${R.slice().sort((a,b)=>b.ts-a.ts).slice(0,40).map(r=>`<tr><td class="muted">${r.ts.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td>${esc(r.name)}</td><td>${SAB[r.sec]||''}</td><td>${esc(r.task)} · <b>${esc(r.set)}</b></td><td>${sc(r.score)}</td><td>${Math.round(r.secs/60)}분</td><td>${esc(r.mode)}</td></tr>`).join('')}
+ <section class="card"><h2>${title} · 최근 제출</h2><div class="scroll"><table><thead><tr><th>시간</th><th>학생</th>${CLS?'':'<th>반</th>'}<th>영역</th><th>유형 · 세트</th><th>점수</th><th>소요</th><th>모드</th></tr></thead><tbody>
+  ${R.slice().sort((a,b)=>b.ts-a.ts).slice(0,40).map(r=>`<tr><td class="muted">${when(r.ts)}</td><td>${esc(r.name)}</td>${CLS?'':`<td>${esc(clsOf(r))}</td>`}<td>${SAB[r.sec]||''}</td><td>${esc(r.task)} · <b>${esc(r.set)}</b></td><td>${sc(r.score)}</td><td>${Math.round(r.secs/60)}분</td><td>${esc(r.mode)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
+ bindCards(d);
  d.querySelectorAll('th.s').forEach(h=>h.onclick=()=>{const k=h.dataset.k;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=1}render()});
- d.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>detail(S[+tr.dataset.i]));
+ d.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>{SEL=tr.dataset.k;document.querySelector('.seg[aria-label="보기"] button[data-v="student"]').click();scrollTo(0,0)});
  const wT=$('#wTask'),wS=$('#wSet');
  const fillSets=()=>{const sets=[...new Set(R.filter(r=>r.task===wT.value).map(r=>r.set))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));wS.innerHTML=sets.map(s=>`<option>${esc(s)}</option>`).join('');wrongs()};
  const wrongs=()=>{const rr=R.filter(r=>r.task===wT.value&&r.set===wS.value),cnt={};rr.forEach(r=>r.wrong.split(',').map(x=>x.trim()).filter(Boolean).forEach(x=>cnt[x]=(cnt[x]||0)+1));
-  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,12);
-  $('#wOut').innerHTML=rr.length?(top.length?`<p class="muted" style="margin:0 0 6px">${rr.length}명(회) 제출</p>`+top.map(([k,v])=>`<div class="row"><span><b>${/^\d+$/.test(k)?k+'번':esc(k)}</b></span><span class="track"><i class="c1" style="width:${v/rr.length*100}%"></i></span><span>${v}회 · ${Math.round(v/rr.length*100)}%</span></div>`).join(''):'<p class="muted">틀린 문항이 없어요.</p>'):'<p class="muted">제출 기록이 없어요.</p>'};
- if(wT){wT.onchange=fillSets;wS.onchange=wrongs;fillSets()}
+  const tp=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  $('#wOut').innerHTML=rr.length?(tp.length?`<p class="muted" style="margin:0 0 6px">${rr.length}회 제출</p>`+tp.map(([k,v])=>`<div class="row"><span><b>${/^\d+$/.test(k)?k+'번':esc(k)}</b></span><span class="track"><i class="c1" style="width:${v/rr.length*100}%"></i></span><span>${v}회 · ${Math.round(v/rr.length*100)}%</span></div>`).join(''):'<p class="muted">틀린 문항이 없어요.</p>'):'<p class="muted">제출 기록이 없어요.</p>'};
+ if(wT&&wT.options.length){wT.onchange=fillSets;wS.onchange=wrongs;fillSets()}
 }
-function detail(s){
+function bindCards(d){d.querySelectorAll('.ccard').forEach(b=>b.onclick=()=>{const c=b.dataset.c,btn=[...$('#clsSeg').querySelectorAll('button')].find(x=>x.dataset.c===c);if(btn)btn.click()})}
+function renderStudents(d,R){
+ const S=students(R);
+ if(!S.length){d.innerHTML='<div class="empty">조건에 맞는 학생이 없어요. 기간이나 반을 바꿔 보세요.</div>';return}
+ if(!SEL||!S.some(s=>s.key===SEL))SEL=S.slice().sort((a,b)=>b.last-a.last)[0].key;
+ const groups=[...CLASSES,...new Set(S.map(s=>s.cls).filter(c=>!CLASSES.includes(c)))].filter(c=>S.some(s=>s.cls===c));
+ d.innerHTML=`<div class="split"><nav class="slist" aria-label="학생 목록">${groups.map(g=>`<h4>${esc(g)} · ${S.filter(s=>s.cls===g).length}명</h4>`+S.filter(s=>s.cls===g).sort((a,b)=>a.name.localeCompare(b.name,'ko')).map(s=>`<button data-k="${esc(s.key)}" aria-current="${s.key===SEL}"><span>${esc(s.name)} <small>${s.n}세트</small></span>${sc(s.avg)}</button>`).join('')).join('')}</nav><div id="sdet"></div></div>`;
+ d.querySelectorAll('.slist button').forEach(b=>b.onclick=()=>{SEL=b.dataset.k;renderStudents(d,R)});
+ detail(S.find(s=>s.key===SEL),$('#sdet'));
+}
+function detail(s,box){
  const rows=s.rows.slice().sort((a,b)=>a.ts-b.ts);
- const ov=document.createElement('div');ov.className='drawer';
  const tasks={};rows.forEach(r=>(tasks[r.task]=tasks[r.task]||[]).push(r.score));
- ov.innerHTML=`<div role="dialog" aria-label="${esc(s.name)} 상세"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h2 style="font-size:28px">${esc(s.name)}</h2><p class="muted" style="margin:4px 0 0">${esc(s.cls)} · ${s.n}세트 · ${s.days}일 학습 · 평균 ${Math.round(s.avg)}점</p></div><button id="cl">닫기</button></div>
- <h3 style="margin:20px 0 8px">점수 변화</h3><svg id="chart" width="100%" height="200" role="img" aria-label="점수 추이"></svg>
+ box.innerHTML=`<section class="card"><h2 style="font-size:30px">${esc(s.name)}</h2><p style="margin:4px 0 14px">${esc(s.cls)} · ${s.n}세트 · ${s.days}일 학습 · 평균 ${Math.round(s.avg)}점 · 최근 ${when(s.last)}</p>${LEG}
+ <h3 style="margin:8px 0 8px">영역별 평균</h3>${mini(s.bySec)}
+ <h3 style="margin:18px 0 8px">점수 변화 (날짜별 평균)</h3><svg id="chart" width="100%" height="200" role="img" aria-label="점수 추이"></svg>
  <h3 style="margin:18px 0 8px">유형별 평균</h3><div class="bars">${Object.entries(tasks).map(([k,v])=>[k,avg(v),v.length]).sort((a,b)=>a[1]-b[1]).map(([k,a,n])=>`<div class="row"><span>${esc(k)}</span><span class="track"><i class="${cls(a)}" style="width:${a}%"></i></span><span>${Math.round(a)}점 · ${n}회</span></div>`).join('')}</div>
  <h3 style="margin:18px 0 8px">전체 기록</h3><div class="scroll"><table><thead><tr><th>날짜</th><th>유형 · 세트</th><th>점수</th><th>맞힌 수</th><th>소요</th><th>틀린 문항</th></tr></thead><tbody>
- ${rows.slice().reverse().map(r=>`<tr><td class="muted">${r.ts.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td>${esc(r.task)} · <b>${esc(r.set)}</b></td><td>${sc(r.score)}</td><td>${r.c}/${r.t}</td><td>${Math.round(r.secs/60)}분</td><td class="muted" style="font-size:13px">${esc(r.wrong)}</td></tr>`).join('')}</tbody></table></div></div>`;
- document.body.appendChild(ov);
- const close=()=>{ov.remove();document.removeEventListener('keydown',kd)};const kd=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',kd);
- ov.querySelector('#cl').onclick=close;ov.onclick=e=>{if(e.target===ov)close()};
- const svg=ov.querySelector('#chart'),W=svg.clientWidth||600,H=200,P=28;
+ ${rows.slice().reverse().map(r=>`<tr><td class="muted">${when(r.ts)}</td><td>${esc(r.task)} · <b>${esc(r.set)}</b></td><td>${sc(r.score)}</td><td>${r.c}/${r.t}</td><td>${Math.round(r.secs/60)}분</td><td class="muted" style="font-size:13px">${esc(r.wrong)}</td></tr>`).join('')}</tbody></table></div></section>`;
+ const svg=box.querySelector('#chart'),W=svg.clientWidth||600,H=200,P=28;
  const byDay={};rows.forEach(r=>(byDay[r.day]=byDay[r.day]||[]).push(r.score));const pts=Object.entries(byDay).sort().map(([k,v])=>[k,avg(v)]);
  const x=i=>P+(pts.length<2?(W-2*P)/2:i*(W-2*P)/(pts.length-1)),y=v=>H-P-(v/100)*(H-2*P);
  svg.innerHTML=[0,50,100].map(v=>`<line x1="${P}" x2="${W-6}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".15"/><text x="2" y="${y(v)+4}" font-size="11" fill="currentColor" opacity=".6">${v}</text>`).join('')+

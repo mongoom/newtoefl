@@ -185,6 +185,9 @@ table.vt{width:100%;border-collapse:collapse;background:var(--card);border:1px s
 .dlg{background:var(--card);color:var(--ink);border-radius:16px;padding:22px;width:min(420px,100%);display:grid;gap:12px}
 .dlg label{display:grid;gap:4px;font-weight:600;font-size:14px}.dlg input{font:inherit;font-size:16px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:inherit}
 .sendst{font-size:14px;margin-top:4px}
+.clsPick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.clsPick button{min-height:52px;font-weight:700;white-space:normal}
+.clsPick button[aria-checked=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pill{display:inline-block;font-weight:800;border-radius:8px;padding:2px 10px;background:var(--sea)}
 footer{font-size:13px;color:var(--mut);text-align:center;padding:0 18px 30px}
 </style>
@@ -2203,10 +2206,14 @@ function report(rec){if(!SEND_ON)return Promise.resolve('off');store.set('queue'
 function whoBar(){const w=$('#who');if(!w)return;if(!SEND_ON){w.hidden=true;return}const m=me();w.hidden=false;
  w.innerHTML=m?`학생: <b>${esc(m.name)}</b>${m.cls?' · '+esc(m.cls):''} <button class="link lt" id="whoEd">변경</button> <span class="mh">결과가 선생님께 자동 전송됩니다</span>`:`<button class="link lt" id="whoEd">이름을 입력해 주세요</button>`;
  $('#whoEd').onclick=askName}
-function askName(){const m=me()||{};const ov=document.createElement('div');ov.className='ov';
- ov.innerHTML=`<form class="dlg" id="nameF"><h3>이름과 반을 입력하세요</h3><p class="muted">채점 결과가 이 이름으로 선생님께 전송됩니다.</p><label>이름<input id="nmI" required autocomplete="name" value="${esc(m.name||'')}"></label><label>반<input id="clI" list="clsL" value="${esc(m.cls||'')}" placeholder="예: 인터반"></label><datalist id="clsL"><option value="완초 1반"><option value="완초 2반"><option value="인터반"></datalist><button class="primary" type="submit">저장</button></form>`;
- document.body.appendChild(ov);ov.querySelector('#nmI').focus();
- ov.querySelector('#nameF').addEventListener('submit',e=>{e.preventDefault();const name=ov.querySelector('#nmI').value.trim();if(!name)return;store.set('me',{name,cls:ov.querySelector('#clI').value.trim()});ov.remove();whoBar()})}
+const CLASSES=['완초 1반','완초 2반','인터반'];
+function askName(){const m=me()||{};const ov=document.createElement('div');ov.className='ov';let cl=CLASSES.includes(m.cls)?m.cls:'';
+ ov.innerHTML=`<form class="dlg" id="nameF"><h3>반과 이름을 입력하세요</h3><p class="muted">채점 결과가 이 반·이름으로 선생님께 전송됩니다.</p><div class="clsPick" role="radiogroup" aria-label="반">${CLASSES.map(c=>`<button type="button" role="radio" aria-checked="${c===cl}" data-c="${c}">${c}</button>`).join('')}</div><label>이름<input id="nmI" required autocomplete="name" value="${esc(m.name||'')}" placeholder="실명으로 입력"></label><p class="r" id="nmErr" hidden></p><button class="primary" type="submit">시작하기</button></form>`;
+ document.body.appendChild(ov);
+ ov.querySelectorAll('.clsPick button').forEach(b=>b.onclick=()=>{cl=b.dataset.c;ov.querySelector('#nmErr').hidden=true;ov.querySelectorAll('.clsPick button').forEach(x=>x.setAttribute('aria-checked',x===b))});
+ ov.querySelector('#nameF').addEventListener('submit',e=>{e.preventDefault();const name=ov.querySelector('#nmI').value.trim(),er=ov.querySelector('#nmErr');
+  if(!cl){er.hidden=false;er.textContent='반을 선택해 주세요.';return}if(!name){er.hidden=false;er.textContent='이름을 입력해 주세요.';return}
+  store.set('me',{name,cls:cl});ov.remove();whoBar()})}
 
 
 /* ---------- 음성(TTS) ---------- */
@@ -2527,7 +2534,7 @@ const MH={exam:'실전: 듣기 1회만, 다 들은 뒤 문제 공개 · 스크�
 function setMode(m){S.mode=m;store.set('mode',m);$('#mExam').setAttribute('aria-pressed',m==='exam');$('#mPrac').setAttribute('aria-pressed',m!=='exam');document.body.classList.toggle('prac',m!=='exam');$('#mhelp').textContent=MH[m==='exam'?'exam':'prac']}
 $('#mExam').onclick=()=>{setMode('exam');home()};$('#mPrac').onclick=()=>{setMode('prac');home()};
 $('#rate').value=String(S.rate);$('#rate').onchange=e=>{S.rate=+e.target.value;store.set('rate',S.rate)};
-setMode(S.mode);home();whoBar();if(SEND_ON){if(!me())askName();flush()}
+setMode(S.mode);home();whoBar();if(SEND_ON){const m=me();if(!m||!CLASSES.includes(m.cls))askName();flush()}
 }
 
 </script>
