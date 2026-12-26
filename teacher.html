@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>뉴토플 연습실 선생님 대시보드</title>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef1);--mut:light-dark(#5a6b73,#9bb0b8);--card:light-dark(#fff,#132a34);--sea:light-dark(#bfe3ee,#1c3d4b);--line:light-dark(#d9e2e4,#27424e);--acc:light-dark(#d6127e,#ff6aa9);--s4:light-dark(#157347,#5fd49a);--s3:light-dark(#1f7a8c,#5fc4d6);--s2:light-dark(#c47a00,#f0b049);--s1:light-dark(#c0362c,#ff8a7d)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.15}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:10px;min-height:42px;padding:0 14px;border:1.5px solid var(--line);background:var(--card);white-space:nowrap}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{min-height:42px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);font-size:16px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.muted{color:var(--mut)}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:800}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#13242e;color:#f2f6f7;padding:24px 0 20px}
+header h1{font-size:clamp(28px,4.4vw,42px);font-weight:800}
+header p{margin:6px 0 16px;color:#bcd0d6}
+.conn{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;gap:8px;align-items:end}
+.conn label{display:grid;gap:4px;font-size:13px;color:#bcd0d6}
+.conn input{background:#1d3540;border-color:#3c5560;color:#fff}
+.conn button{min-height:42px}
+.st{margin-top:10px;font-size:14px;color:#bcd0d6}
+@media(max-width:760px){.conn{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.conn label:first-child{grid-column:1/-1}}
+</style>
+<header><div class="wrap">
+ <h1>선생님 대시보드</h1>
+ <p>학생들이 「뉴토플 연습실」에서 채점한 결과를 반·학생·날짜·유형별로 확인합니다.</p>
+ <form class="conn" id="cf">
+  <label>웹 앱 URL (Apps Script)<input id="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+  <label>선생님 비밀번호<input id="key" type="password" autocomplete="off"></label>
+  <button class="primary" type="submit">불러오기</button>
+  <button type="button" id="demo">샘플 데이터로 보기</button>
+ </form>
+ <div class="st" id="st">아직 연결되지 않았어요. 처음이라면 아래 <b>설정 방법</b>을 먼저 따라 해 주세요.</div>
+</div></header>
+
+<style>
+main{padding:20px 0 60px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:18px;position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line)}
+.filters label{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font-size:34px;font-weight:800;line-height:1.1}
+.kpi span{font-size:14px;color:var(--mut)}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+section.card h2{font-size:22px;font-weight:800;margin-bottom:4px}
+section.card>p{margin:0 0 12px;color:var(--mut);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:700;white-space:nowrap}
+th.s{cursor:pointer}th.s:hover{color:var(--ink)}
+tr.click{cursor:pointer}tr.click:hover td{background:light-dark(#f2f7f8,#17323d)}
+.sc{display:inline-block;min-width:44px;text-align:center;border-radius:8px;padding:2px 6px;font-weight:800;color:#fff}
+.c4{background:var(--s4)}.c3{background:var(--s3)}.c2{background:var(--s2)}.c1{background:var(--s1)}.c0{background:var(--line);color:var(--mut)}
+.mini{display:flex;gap:4px}.mini span{font-size:12px;min-width:36px;padding:2px 4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--mut);margin-bottom:10px}
+.heat td{text-align:center;padding:4px}.heat td:first-child{text-align:left;white-space:nowrap}
+.hc{display:block;border-radius:6px;min-width:34px;padding:4px 0;font-size:13px;font-weight:700;color:#fff}
+.bars .row{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) 110px;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px}
+.bars .track{height:14px;background:var(--line);border-radius:7px;overflow:hidden}.bars .track i{display:block;height:100%}
+@media(max-width:640px){.bars .row{grid-template-columns:minmax(0,1fr) 90px}.bars .track{grid-column:1/-1;grid-row:2}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.pill{display:inline-block;background:var(--sea);border-radius:6px;padding:1px 8px;font-size:13px;font-weight:700}
+details.guide summary{cursor:pointer;font-weight:800;font-size:18px;min-height:32px}
+pre{background:light-dark(#f4f7f8,#0f2229);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;overflow:auto;max-height:360px}
+ol li{margin-bottom:6px}
+.drawer{position:fixed;inset:0;background:rgba(10,20,26,.55);z-index:20;display:flex;justify-content:flex-end}
+.drawer>div{background:var(--bg);width:min(760px,100%);height:100%;overflow:auto;padding:22px}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+.sample{font-size:13px;color:var(--acc);font-weight:700}
+</style>
+<main><div class="wrap">
+ <div class="filters" id="filters" hidden>
+  <label>반<select id="fCls"></select></label>
+  <label>기간<select id="fRange"><option value="all">전체</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="14" selected>최근 14일</option><option value="30">최근 30일</option></select></label>
+  <label>영역<select id="fSec"><option value="">전체</option><option>Grammar</option><option>Reading</option><option>Listening</option><option>Writing</option><option>Speaking</option></select></label>
+  <label>학생 검색<input id="fName" placeholder="이름"></label>
+  <button id="refresh" type="button">새로고침</button>
+  <button id="csv" type="button">CSV 내보내기</button>
+  <span id="sampleTag" class="sample" hidden>샘플 데이터 표시 중</span>
+ </div>
+ <div id="dash"><div class="empty">데이터를 불러오면 여기에 결과가 표시됩니다.</div></div>
+
+ <section class="card"><details class="guide" id="guide"><summary>설정 방법 (처음 한 번만)</summary>
+  <ol>
+   <li>구글 드라이브에서 <b>새 구글 시트</b>를 만들고 이름을 정합니다 (예: 뉴토플 결과).</li>
+   <li>시트 메뉴에서 <b>확장 프로그램 → Apps Script</b>를 엽니다.</li>
+   <li>원래 있던 코드를 지우고 아래 코드를 <b>전부 붙여넣습니다</b>. 맨 위 <code>TEACHER_KEY</code>의 값을 선생님만 아는 비밀번호로 바꾸고 저장합니다.</li>
+   <li><b>배포 → 새 배포</b> → 톱니바퀴에서 <b>웹 앱</b> 선택 → 실행 계정 <b>나</b>, 액세스 권한 <b>모든 사용자</b> → 배포. 권한 승인 창이 나오면 본인 계정으로 허용합니다.</li>
+   <li>나온 <b>웹 앱 URL</b>을 이 페이지 위쪽 칸에 붙여넣고, 비밀번호를 입력한 뒤 <b>불러오기</b>를 누릅니다.</li>
+   <li>아래 <b>학생용 파일에 주소 넣기</b>로 학생용 HTML을 만들어 학생들에게 나눠 줍니다. 학생은 처음 열 때 이름과 반을 입력하고, 채점할 때마다 결과가 자동으로 시트에 쌓입니다.</li>
+  </ol>
+  <p class="muted">비밀번호는 결과를 <b>읽을 때만</b> 필요합니다. 학생 파일에는 URL만 들어가고 비밀번호는 들어가지 않아요. 코드를 고치면 <b>배포 → 배포 관리 → 수정 → 새 버전</b>으로 다시 배포해야 반영됩니다.</p>
+  <button type="button" id="copyCode">코드 복사</button> <span id="copied" class="muted"></span>
+  <pre id="code"></pre>
+ </details></section>
+
+ <section class="card"><h2>학생용 파일에 주소 넣기</h2><p>받으신 「뉴토플 연습실.html」을 고르면, 위에 입력한 웹 앱 URL이 들어간 학생 배포용 파일을 만들어 내려받습니다.</p>
+  <input type="file" id="stuFile" accept=".html,text/html"> <span id="injSt" class="muted"></span>
+ </section>
+</div></main>
+
+<script src="config.js" onerror="void 0"></script>
+<script id="gs" type="text/plain">/**
+ * 뉴토플 연습실 — 구글 시트 결과 저장 + 화면 보여 주기 (Apps Script)
+ *
+ * 이 프로젝트에 파일 3개가 있어야 합니다.
+ *   Code.gs   ← 이 코드
+ *   student   ← HTML 파일. index.html 내용을 전부 붙여넣기
+ *   teacher   ← HTML 파일. teacher.html 내용을 전부 붙여넣기
+ *
+ * 주소
+ *   학생용:   웹 앱 URL
+ *   선생님용: 웹 앱 URL?page=teacher
+ *   (GitHub Pages 주소로 열어도 결과는 같은 시트에 모입니다)
+ *
+ * 코드를 고친 뒤에는 [배포] → [배포 관리] → 연필(수정) → 버전: 새 버전 → 배포
+ * (새 배포를 만들면 URL이 바뀌니 주의)
+ */
+const TEACHER_KEY = 'change-me-1234';   // ← 선생님 비밀번호로 변경
+const SHEET_NAME = '결과';
+const HEAD = ['id','timestamp','name','class','section','task','set','score','correct','total','seconds','wrong','mode','received'];
+
+function sheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_NAME);
+    sh.appendRow(HEAD);
+    sh.setFrozenRows(1);
+    sh.hideColumns(1);
+  }
+  return sh;
+}
+
+function save_(recs) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_();
+    const last = sh.getLastRow();
+    const seen = new Set(last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0])) : []);
+    const now = new Date();
+    const rows = (recs || []).filter(r => r && !seen.has(String(r.id))).map(r => [
+      String(r.id || ''), r.ts || '', String(r.name || '').slice(0, 40), String(r.cls || '').slice(0, 40),
+      r.sec || '', r.task || '', r.set || '', Number(r.pct) || 0, Number(r.c) || 0, Number(r.t) || 0,
+      Number(r.secs) || 0, String(r.wrong || '').slice(0, 500), r.mode || '', now
+    ]);
+    if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.length).setValues(rows);
+    return rows.length;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function rows_() {
+  const values = sheet_().getDataRange().getValues();
+  values.shift();
+  return values.map(r => {
+    const o = {};
+    HEAD.forEach((h, i) => { o[h] = r[i] instanceof Date ? r[i].toISOString() : r[i]; });
+    return o;
+  });
+}
+
+/* ---- GitHub Pages에서 보내는 요청 ---- */
+function doPost(e) {
+  const body = JSON.parse(e.postData.contents);
+  save_(Array.isArray(body.records) ? body.records : [body]);
+  return ContentService.createTextOutput('ok');
+}
+
+function doGet(e) {
+  const p = e.parameter || {};
+  // GitHub Pages의 선생님 화면이 결과를 읽어 갈 때
+  if (p.key !== undefined) {
+    if (String(p.key) !== TEACHER_KEY) return json_({ error: 'wrong key' });
+    return json_({ rows: rows_() });
+  }
+  // 구글 주소로 직접 열 때: 화면 보여 주기
+  const page = p.page === 'teacher' ? 'teacher' : 'student';
+  return HtmlService.createHtmlOutputFromFile(page)
+    .setTitle(page === 'teacher' ? '뉴토플 연습실 선생님 대시보드' : '뉴토플 연습실')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* ---- 구글 주소로 열린 화면에서 부르는 함수 ---- */
+function saveFromPage(records) {
+  return save_(records);
+}
+
+function apiFromPage(key) {
+  if (String(key || '') !== TEACHER_KEY) return { error: 'wrong key' };
+  return { rows: rows_() };
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k){try{return localStorage.getItem('ntT:'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('ntT:'+k,v)}catch(e){}}};
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const md=s=>{const[y,m,d]=s.split('-');return (+m)+'/'+(+d)};
+const cls=v=>v==null?'c0':v>=90?'c4':v>=70?'c3':v>=50?'c2':'c1';
+const sc=v=>v==null?'<span class="sc c0">–</span>':`<span class="sc ${cls(v)}">${Math.round(v)}</span>`;
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const SECS=['Grammar','Reading','Listening','Writing','Speaking'],SAB={Grammar:'G',Reading:'R',Listening:'L',Writing:'W',Speaking:'S'};
+let ALL=[],isDemo=false,sortK='avg',sortD=1;
+
+$('#code').textContent=$('#gs').textContent.trim();
+$('#copyCode').onclick=async()=>{try{await navigator.clipboard.writeText($('#code').textContent);$('#copied').textContent='복사했어요'}catch(e){$('#copied').textContent='복사가 막혀 있어요. 코드를 직접 드래그해 복사하세요.'}};
+const GAS=(typeof google!=='undefined'&&google.script&&google.script.run)?google.script.run:null;
+const CFG=(window.NT_CONFIG&&window.NT_CONFIG.SHEET_URL)||'';
+$('#url').value=CFG||LS.get('url')||'';
+if(GAS||CFG){$('#url').closest('label').hidden=true;$('#guide').closest('section').hidden=true;$('#stuFile').closest('section').hidden=true;$('#st').textContent='비밀번호를 입력하고 불러오기를 누르세요.'}
+if(!LS.get('url')&&!GAS&&!CFG)$('#guide').open=true;
+
+function norm(r){const ts=new Date(r.timestamp||r.ts||r.received);return{id:String(r.id||''),ts,day:ymd(ts),name:String(r.name||'(이름 없음)').trim(),cls:String(r.class??r.cls??'').trim(),sec:r.section||r.sec||'',task:r.task||'',set:r.set||'',score:+r.score||0,c:+r.correct||0,t:+r.total||0,secs:+r.seconds||0,wrong:String(r.wrong||''),mode:r.mode||''}}
+async function load(){
+ const url=$('#url').value.trim(),key=$('#key').value;
+ if(GAS){$('#st').textContent='불러오는 중…';GAS.withSuccessHandler(j=>got(j)).withFailureHandler(()=>{$('#st').textContent='불러오지 못했어요. 잠시 후 다시 시도해 주세요.'}).apiFromPage(key);return}
+ if(!GAS&&!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$('#st').textContent='웹 앱 URL이 올바르지 않아요. https://script.google.com/macros/s/…/exec 형태여야 합니다.';return}
+ LS.set('url',url);$('#st').textContent='불러오는 중…';
+ try{const r=await fetch(url+(url.includes('?')?'&':'?')+'key='+encodeURIComponent(key));const j=await r.json();
+  got(j)}
+ catch(e){$('#st').textContent='불러오지 못했어요. URL과 배포 설정(액세스 권한: 모든 사용자)을 확인하고, 인터넷 연결을 확인해 주세요.'}
+}
+function got(j){if(j.error){$('#st').textContent=j.error==='wrong key'?'비밀번호가 맞지 않아요. Code.gs의 TEACHER_KEY와 같은지 확인하세요.':'오류: '+j.error;return}
+  const seen=new Set();ALL=(j.rows||[]).map(norm).filter(r=>!isNaN(r.ts)&&(!r.id||!seen.has(r.id))&&(seen.add(r.id),true));isDemo=false;
+  $('#st').textContent=`${ALL.length}개 결과를 불러왔어요 · ${new Date().toLocaleTimeString('ko-KR')}`;start()}
+$('#cf').addEventListener('submit',e=>{e.preventDefault();load()});
+$('#refresh').onclick=()=>isDemo?demo():load();
+$('#demo').onclick=demo;
+
+function demo(){
+ let s=7;const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+ const names=[['김민준','인터반',82],['이서연','인터반',88],['박지호','인터반',74],['최하은','완초 2반',70],['정도윤','완초 2반',63],['강서아','완초 2반',77],['윤시우','완초 1반',55],['장하린','완초 1반',61],['임준서','완초 1반',48]];
+ const tasks=[['Grammar','Structure & Written Expression · 문법 40문항','GR Test',9,40],['Grammar','GR Vocabulary · 어려운 단어','어휘',9,40],['Reading','Read an Academic Passage · 학술 지문','Passage',18,5],['Reading','Complete the Words · 단어 완성','Set',18,10],['Listening','Listen and Choose a Response · 응답 고르기','심화',15,10],['Listening','Listen to an Academic Talk · 강의','Talk',18,4],['Writing','Build a Sentence · 문장 배열','심화',20,10],['Speaking','Listen and Repeat · 듣고 따라 말하기','Set',18,7]];
+ const out=[];const today=new Date();today.setHours(0,0,0,0);
+ names.forEach(([n,c,base],ni)=>{for(let d=8;d>=0;d--){if(rnd()<0.12)continue;const day=new Date(today);day.setDate(day.getDate()-d);const k=2+Math.floor(rnd()*3);
+  for(let j=0;j<k;j++){const tk=tasks[Math.floor(rnd()*tasks.length)];const tsec=SAB[tk[0]];const skill=base+(tsec==='L'?4:tsec==='W'?-6:tsec==='S'?-3:0)+(8-d)*0.8;
+   const score=Math.max(5,Math.min(100,Math.round(skill+(rnd()-0.5)*26)));const total=tk[4];const cc=Math.round(total*score/100);
+   const wr=[];for(let q=1;q<=total;q++)if(rnd()>score/100)wr.push(q);
+   const ts=new Date(day);ts.setHours(14+Math.floor(rnd()*8),Math.floor(rnd()*60));
+   out.push(norm({id:'d'+ni+'-'+d+'-'+j,timestamp:ts.toISOString(),name:n,class:c,section:tk[0],task:tk[1],set:tk[2]+' '+(1+Math.floor(rnd()*Math.min(9,tk[3]))),score,correct:cc,total,seconds:120+Math.floor(rnd()*900),wrong:tsec==='S'?'':wr.join(', '),mode:rnd()<.7?'실전':'연습'}))}}});
+ ALL=out;isDemo=true;$('#st').textContent='샘플 데이터(가상의 학생 9명)를 보여주고 있어요. 실제 데이터는 위에 URL과 비밀번호를 넣고 불러오기를 누르세요.';start();
+}
+
+function start(){
+ $('#filters').hidden=false;$('#sampleTag').hidden=!isDemo;
+ const cs=[...new Set(ALL.map(r=>r.cls||'(반 없음)'))].sort();
+ const cur=$('#fCls').value;$('#fCls').innerHTML='<option value="">전체</option>'+cs.map(c=>`<option ${c===cur?'selected':''}>${esc(c)}</option>`).join('');
+ render();
+}
+['fCls','fRange','fSec'].forEach(id=>$('#'+id).onchange=render);$('#fName').oninput=render;
+
+function filtered(){
+ const c=$('#fCls').value,rg=$('#fRange').value,sec=$('#fSec').value,q=$('#fName').value.trim();
+ let from=null;if(rg!=='all'){from=new Date();from.setHours(0,0,0,0);from.setDate(from.getDate()-(+rg-1))}
+ return ALL.filter(r=>(!c||(r.cls||'(반 없음)')===c)&&(!from||r.ts>=from)&&(!sec||r.sec===sec)&&(!q||r.name.includes(q)));
+}
+function render(){
+ const R=filtered(),d=$('#dash');
+ if(!R.length){d.innerHTML='<div class="empty">조건에 맞는 결과가 없어요. 기간이나 반 필터를 바꿔 보세요.</div>';return}
+ const studs={};R.forEach(r=>{const k=r.name+'|'+r.cls;(studs[k]=studs[k]||{name:r.name,cls:r.cls,rows:[]}).rows.push(r)});
+ const S=Object.values(studs).map(s=>({...s,n:s.rows.length,avg:avg(s.rows.map(r=>r.score)),last:Math.max(...s.rows.map(r=>+r.ts)),days:new Set(s.rows.map(r=>r.day)).size,bySec:Object.fromEntries(SECS.map(x=>[x,avg(s.rows.filter(r=>r.sec===x).map(r=>r.score))]))}));
+ S.sort((a,b)=>{const v=k=>k==='name'?a.name.localeCompare(b.name,'ko')*sortD:(((a[k]??-1)-(b[k]??-1))*sortD);return sortK==='name'?v('name'):-v(sortK)});
+ const today=ymd(new Date());
+ // 날짜 열
+ const days=[...new Set(R.map(r=>r.day))].sort().slice(-14);
+ // 유형
+ const tasks={};R.forEach(r=>{(tasks[r.task]=tasks[r.task]||{task:r.task,sec:r.sec,s:[]}).s.push(r.score)});
+ const T=Object.values(tasks).map(t=>({...t,avg:avg(t.s),n:t.s.length})).sort((a,b)=>a.avg-b.avg);
+ const th=(k,l)=>`<th class="s" data-k="${k}">${l}${sortK===k?(sortD>0?' ▼':' ▲'):''}</th>`;
+ d.innerHTML=`
+ <div class="kpis"><div class="kpi"><b>${S.length}</b><span>학생 수</span></div><div class="kpi"><b>${R.length}</b><span>제출한 세트</span></div><div class="kpi"><b>${Math.round(avg(R.map(r=>r.score)))}</b><span>평균 점수</span></div><div class="kpi"><b>${R.filter(r=>r.day===today).length}</b><span>오늘 제출</span></div></div>
+ <section class="card"><h2>학생별 현황</h2><p>행을 누르면 학생별 상세 기록이 열립니다. 열 제목을 누르면 정렬됩니다.</p>
+  <div class="legend"><span>${sc(95)} 90점 이상</span><span>${sc(75)} 70–89</span><span>${sc(55)} 50–69</span><span>${sc(30)} 50점 미만</span><span>G 문법 · R 읽기 · L 듣기 · W 쓰기 · S 말하기</span></div>
+  <div class="scroll"><table><thead><tr>${th('name','학생')}<th>반</th>${th('n','제출')}${th('days','학습일')}${th('avg','평균')}<th>영역별 평균</th>${th('last','최근 활동')}</tr></thead><tbody>
+  ${S.map((s,i)=>`<tr class="click" data-i="${i}"><td><b>${esc(s.name)}</b></td><td>${esc(s.cls)}</td><td>${s.n}</td><td>${s.days}</td><td>${sc(s.avg)}</td><td><div class="mini">${SECS.map(x=>`<span class="sc ${cls(s.bySec[x])}" title="${x}">${SAB[x]} ${s.bySec[x]==null?'–':Math.round(s.bySec[x])}</span>`).join('')}</div></td><td class="muted">${new Date(s.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td></tr>`).join('')}
+  </tbody></table></div></section>
+ <section class="card"><h2>날짜별 학습 현황</h2><p>칸의 숫자는 그날 제출한 세트 수, 색은 그날 평균 점수입니다. 빈칸은 학습하지 않은 날이에요.</p>
+  <div class="scroll"><table class="heat"><thead><tr><th>학생</th>${days.map(x=>`<th>${md(x)}</th>`).join('')}</tr></thead><tbody>
+  ${S.map(s=>`<tr><td>${esc(s.name)}</td>${days.map(x=>{const rr=s.rows.filter(r=>r.day===x);return `<td>${rr.length?`<span class="hc ${cls(avg(rr.map(r=>r.score)))}" title="평균 ${Math.round(avg(rr.map(r=>r.score)))}점">${rr.length}</span>`:''}</td>`}).join('')}</tr>`).join('')}
+  </tbody></table></div></section>
+ <div class="two">
+ <section class="card"><h2>유형별 평균</h2><p>평균이 낮은 유형부터 보여줍니다.</p><div class="bars">
+  ${T.map(t=>`<div class="row"><span><span class="pill">${SAB[t.sec]||'?'}</span> ${esc(t.task)}</span><span class="track"><i class="${cls(t.avg)}" style="width:${t.avg}%"></i></span><span>${Math.round(t.avg)}점 · ${t.n}회</span></div>`).join('')}
+ </div></section>
+ <section class="card"><h2>자주 틀린 문항</h2><p>유형과 세트를 고르면 학생들이 많이 틀린 문항 번호(단어 테스트는 단어)를 보여줍니다.</p>
+  <label class="muted" style="display:grid;gap:4px;font-size:13px">유형<select id="wTask">${T.filter(t=>t.sec!=='Speaking').map(t=>`<option>${esc(t.task)}</option>`).join('')}</select></label>
+  <label class="muted" style="display:grid;gap:4px;font-size:13px;margin-top:8px">세트<select id="wSet"></select></label><div id="wOut" class="bars" style="margin-top:10px"></div></section>
+ </div>
+ <section class="card"><h2>최근 제출</h2><div class="scroll"><table><thead><tr><th>시간</th><th>학생</th><th>영역</th><th>유형 · 세트</th><th>점수</th><th>소요</th><th>모드</th></tr></thead><tbody>
+  ${R.slice().sort((a,b)=>b.ts-a.ts).slice(0,40).map(r=>`<tr><td class="muted">${r.ts.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td>${esc(r.name)}</td><td>${SAB[r.sec]||''}</td><td>${esc(r.task)} · <b>${esc(r.set)}</b></td><td>${sc(r.score)}</td><td>${Math.round(r.secs/60)}분</td><td>${esc(r.mode)}</td></tr>`).join('')}
+ </tbody></table></div></section>`;
+ d.querySelectorAll('th.s').forEach(h=>h.onclick=()=>{const k=h.dataset.k;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=1}render()});
+ d.querySelectorAll('tr.click').forEach(tr=>tr.onclick=()=>detail(S[+tr.dataset.i]));
+ const wT=$('#wTask'),wS=$('#wSet');
+ const fillSets=()=>{const sets=[...new Set(R.filter(r=>r.task===wT.value).map(r=>r.set))].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}));wS.innerHTML=sets.map(s=>`<option>${esc(s)}</option>`).join('');wrongs()};
+ const wrongs=()=>{const rr=R.filter(r=>r.task===wT.value&&r.set===wS.value),cnt={};rr.forEach(r=>r.wrong.split(',').map(x=>x.trim()).filter(Boolean).forEach(x=>cnt[x]=(cnt[x]||0)+1));
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  $('#wOut').innerHTML=rr.length?(top.length?`<p class="muted" style="margin:0 0 6px">${rr.length}명(회) 제출</p>`+top.map(([k,v])=>`<div class="row"><span><b>${/^\d+$/.test(k)?k+'번':esc(k)}</b></span><span class="track"><i class="c1" style="width:${v/rr.length*100}%"></i></span><span>${v}회 · ${Math.round(v/rr.length*100)}%</span></div>`).join(''):'<p class="muted">틀린 문항이 없어요.</p>'):'<p class="muted">제출 기록이 없어요.</p>'};
+ if(wT){wT.onchange=fillSets;wS.onchange=wrongs;fillSets()}
+}
+function detail(s){
+ const rows=s.rows.slice().sort((a,b)=>a.ts-b.ts);
+ const ov=document.createElement('div');ov.className='drawer';
+ const tasks={};rows.forEach(r=>(tasks[r.task]=tasks[r.task]||[]).push(r.score));
+ ov.innerHTML=`<div role="dialog" aria-label="${esc(s.name)} 상세"><div style="display:flex;justify-content:space-between;gap:10px;align-items:start"><div><h2 style="font-size:28px">${esc(s.name)}</h2><p class="muted" style="margin:4px 0 0">${esc(s.cls)} · ${s.n}세트 · ${s.days}일 학습 · 평균 ${Math.round(s.avg)}점</p></div><button id="cl">닫기</button></div>
+ <h3 style="margin:20px 0 8px">점수 변화</h3><svg id="chart" width="100%" height="200" role="img" aria-label="점수 추이"></svg>
+ <h3 style="margin:18px 0 8px">유형별 평균</h3><div class="bars">${Object.entries(tasks).map(([k,v])=>[k,avg(v),v.length]).sort((a,b)=>a[1]-b[1]).map(([k,a,n])=>`<div class="row"><span>${esc(k)}</span><span class="track"><i class="${cls(a)}" style="width:${a}%"></i></span><span>${Math.round(a)}점 · ${n}회</span></div>`).join('')}</div>
+ <h3 style="margin:18px 0 8px">전체 기록</h3><div class="scroll"><table><thead><tr><th>날짜</th><th>유형 · 세트</th><th>점수</th><th>맞힌 수</th><th>소요</th><th>틀린 문항</th></tr></thead><tbody>
+ ${rows.slice().reverse().map(r=>`<tr><td class="muted">${r.ts.toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td>${esc(r.task)} · <b>${esc(r.set)}</b></td><td>${sc(r.score)}</td><td>${r.c}/${r.t}</td><td>${Math.round(r.secs/60)}분</td><td class="muted" style="font-size:13px">${esc(r.wrong)}</td></tr>`).join('')}</tbody></table></div></div>`;
+ document.body.appendChild(ov);
+ const close=()=>{ov.remove();document.removeEventListener('keydown',kd)};const kd=e=>{if(e.key==='Escape')close()};document.addEventListener('keydown',kd);
+ ov.querySelector('#cl').onclick=close;ov.onclick=e=>{if(e.target===ov)close()};
+ const svg=ov.querySelector('#chart'),W=svg.clientWidth||600,H=200,P=28;
+ const byDay={};rows.forEach(r=>(byDay[r.day]=byDay[r.day]||[]).push(r.score));const pts=Object.entries(byDay).sort().map(([k,v])=>[k,avg(v)]);
+ const x=i=>P+(pts.length<2?(W-2*P)/2:i*(W-2*P)/(pts.length-1)),y=v=>H-P-(v/100)*(H-2*P);
+ svg.innerHTML=[0,50,100].map(v=>`<line x1="${P}" x2="${W-6}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".15"/><text x="2" y="${y(v)+4}" font-size="11" fill="currentColor" opacity=".6">${v}</text>`).join('')+
+  `<polyline fill="none" stroke="var(--acc)" stroke-width="3" points="${pts.map((p,i)=>x(i)+','+y(p[1])).join(' ')}"/>`+pts.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p[1])}" r="5" fill="var(--acc)"><title>${p[0]} 평균 ${Math.round(p[1])}점</title></circle><text x="${x(i)}" y="${H-6}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${md(p[0])}</text>`).join('');
+}
+$('#csv').onclick=()=>{const R=filtered();const head=['시간','이름','반','영역','유형','세트','점수','맞힌 수','전체','소요(초)','틀린 문항','모드'];
+ const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const csv='\ufeff'+[head.map(q).join(',')].concat(R.map(r=>[r.ts.toLocaleString('ko-KR'),r.name,r.cls,r.sec,r.task,r.set,r.score,r.c,r.t,r.secs,r.wrong,r.mode].map(q).join(','))).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='뉴토플 결과 '+ymd(new Date())+'.csv';a.click()};
+$('#stuFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const url=$('#url').value.trim();
+ if(!/^https:\/\/script\.google\.com\//.test(url)){$('#injSt').textContent='먼저 위쪽에 웹 앱 URL을 입력해 주세요.';return}
+ const t=await f.text(),re=/const SHEET_URL = .*?;\/\/@@SHEET_URL@@/;
+ if(!re.test(t)){$('#injSt').textContent='이 파일에서 주소를 넣을 자리를 찾지 못했어요. 최신 「뉴토플 연습실.html」인지 확인해 주세요.';return}
+ const out=t.replace(re,'const SHEET_URL = '+JSON.stringify(url)+';//@@SHEET_URL@@');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out],{type:'text/html'}));a.download='뉴토플 연습실 학생용.html';a.click();
+ $('#injSt').textContent='「뉴토플 연습실 학생용.html」을 내려받았어요. 이 파일을 학생들에게 나눠 주세요.'};
+}
+</script>
+</body>
+</html>
